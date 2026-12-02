@@ -137,8 +137,15 @@ fn flash(session: &mut Session, image: &Path) -> Result<()> {
         _ => {}
     });
     eprintln!("[probe] programming {}", image.display());
-    download_file_with_options(session, image, ElfLoader(ElfOptions::default()), options)
-        .with_context(|| format!("programming {}", image.display()))?;
+    let registry = probe_rs::config::Registry::from_builtin_families();
+    download_file_with_options(
+        session,
+        &registry,
+        image,
+        ElfLoader(ElfOptions::default()),
+        options,
+    )
+    .with_context(|| format!("programming {}", image.display()))?;
     eprintln!(
         "[probe] programmed and verified in {:.1} s",
         started.elapsed().as_secs_f64()

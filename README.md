@@ -152,10 +152,10 @@ Building and running the offline checks does not require a probe or Pinecil.
 
 [`tools/probe`](tools/probe) (`pinecil-probe`) flashes, restarts and monitors
 the iron through the probe-rs library, pinned to the
-[patched probe-rs fork](https://github.com/okhsunrog/probe-rs/tree/fix/jtagprobe-bl706)
-([revision](https://github.com/okhsunrog/probe-rs/commit/0133f9bbe84964e29f21e33a1864c2ff30cf4b15))
-with BL706 target detection, SPI flash programming and the BL706 reset
-sequence. This revision also restores the embedded-flash MISO input gate if
+[probe-rs fork branch](https://github.com/okhsunrog/probe-rs/tree/bl70x-flash)
+([revision](https://github.com/okhsunrog/probe-rs/commit/2a1d6f8db0c291d7b7f497f9e14458049ec05c59)):
+upstream master plus BL706 target detection, SPI flash programming, the BL706
+reset sequence and flash boot. This revision also restores the embedded-flash MISO input gate if
 firmware disabled it, allowing recovery through JTAG without manually entering
 ROM. [`tools/probe.py`](tools/probe.py) builds it with the project toolchain on
 first use; no separate install is needed. On Linux, set up USB permissions using
@@ -167,7 +167,7 @@ The probe-rs CLI from the same revision remains useful for `probe-rs list`,
 ```sh
 cargo install --locked --force --bin probe-rs \
   --git https://github.com/okhsunrog/probe-rs \
-  --rev 0133f9bbe84964e29f21e33a1864c2ff30cf4b15 probe-rs-tools
+  --rev 2a1d6f8db0c291d7b7f497f9e14458049ec05c59 probe-rs-tools
 ```
 
 ## Flash and read RTT logs
@@ -182,7 +182,11 @@ cargo run --release --locked
 The [Cargo runner](tools/run.py) prepares a bootable `.flash.elf`, then
 `pinecil-probe run` writes and verifies it, restarts the core and monitors RTT.
 The monitor reattaches whenever the connection drops, e.g. when a PD source
-resets VBUS, and keeps printing the new boot's logs. Arguments after `--` go to
+resets VBUS, and keeps printing the new boot's logs. A restarted MCU finds the
+source still in its previous contract, which does not resend its capabilities;
+after the 465 ms wait the firmware sends Soft_Reset instead of a Hard Reset, so
+the source renegotiates without removing VBUS and flashing does not power-cycle
+the iron. Arguments after `--` go to
 the monitor, e.g. `cargo run --release --locked -- --seconds 30`.
 Code and constants execute directly from mapped flash. Only startup/trap code,
 the vector table and initialized data are copied into RAM. The image persists

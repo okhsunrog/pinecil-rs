@@ -1758,7 +1758,7 @@ dependencies = [
 [[package]]
 name = "usbpd"
 version = "3.1.0"
-source = "git+https://github.com/elagil/usbpd?rev=b1f0bb9720e362039ac5e5a511199c828da26c04#b1f0bb9720e362039ac5e5a511199c828da26c04"
+source = "git+https://github.com/okhsunrog/usbpd?rev=6fcbf8c41cd207e01dd654113723a8bca87b8c2b#6fcbf8c41cd207e01dd654113723a8bca87b8c2b"
 dependencies = [
  "byteorder",
  "embassy-futures",
@@ -1773,7 +1773,7 @@ dependencies = [
 [[package]]
 name = "usbpd-traits"
 version = "2.0.0"
-source = "git+https://github.com/elagil/usbpd?rev=b1f0bb9720e362039ac5e5a511199c828da26c04#b1f0bb9720e362039ac5e5a511199c828da26c04"
+source = "git+https://github.com/okhsunrog/usbpd?rev=6fcbf8c41cd207e01dd654113723a8bca87b8c2b#6fcbf8c41cd207e01dd654113723a8bca87b8c2b"
 
 [[package]]
 name = "utf8parse"

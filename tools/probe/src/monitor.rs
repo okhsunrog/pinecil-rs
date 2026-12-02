@@ -60,11 +60,16 @@ pub struct MonitorOptions {
     /// Do not forward stdin lines to RTT down-channel 0.
     #[arg(long)]
     pub no_input: bool,
+    /// Reattach after this many seconds without text on channel 0; the
+    /// firmware logs a heartbeat every second. 0 disables.
+    #[arg(long, value_name = "SECONDS", default_value_t = 5.0)]
+    pub silence_timeout: f64,
 }
 
 struct Link {
     session: Session,
     rtt: Rtt,
+    last_text: Instant,
 }
 
 #[derive(Default)]
@@ -194,7 +199,14 @@ impl<'a> Monitor<'a> {
                 }
                 actions_done = true;
             }
-            if let Err(e) = self.poll(current) {
+            let silence = self.options.silence_timeout;
+            let result = self.poll(current).and_then(|()| {
+                if silence > 0.0 && current.last_text.elapsed().as_secs_f64() > silence {
+                    bail!("no RTT text for {silence} s");
+                }
+                Ok(())
+            });
+            if let Err(e) = result {
                 if self.options.no_reconnect {
                     break Err(e);
                 }
@@ -226,7 +238,11 @@ impl<'a> Monitor<'a> {
                 let target = RttTarget::from(&core);
                 if let Ok(rtt) = Rtt::attach_at(&mut core, &target, self.control) {
                     drop(core);
-                    return Ok(Link { session, rtt });
+                    return Ok(Link {
+                        session,
+                        rtt,
+                        last_text: Instant::now(),
+                    });
                 }
             }
             if Instant::now() >= deadline {
@@ -305,6 +321,7 @@ impl<'a> Monitor<'a> {
                 if n == 0 {
                     break;
                 }
+                link.last_text = Instant::now();
                 // A reinitialising image can expose zeroed buffer bytes.
                 let text: Vec<u8> = buf[..n].iter().copied().filter(|&b| b != 0).collect();
                 self.print(&text);

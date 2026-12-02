@@ -36,12 +36,14 @@ sequential-storage = { version = "8.0.2", default-features = false }
 serde = { version = "1.0.229", default-features = false, features = ["derive"] }
 trouble-host = { version = "0.8", default-features = false, features = ["peripheral", "gatt", "derive", "default-packet-pool", "default-packet-pool-size-4", "default-packet-pool-mtu-64", "log"], optional = true }
 uom = { version = "0.39.0", package = "uom-ng", default-features = false, features = ["si", "u32"] }
-usbpd = { version = "3.1.0", default-features = false, git = "https://github.com/elagil/usbpd", rev = "b1f0bb9720e362039ac5e5a511199c828da26c04", features = ["epr", "log"] }
-usbpd-traits = { git = "https://github.com/elagil/usbpd", rev = "b1f0bb9720e362039ac5e5a511199c828da26c04", optional = true }
+# elagil/usbpd b1f0bb9 plus `Sink::with_soft_reset_on_wait_cap_timeout` (fork branch
+# feat/soft-reset-on-wait-cap), until it is upstream.
+usbpd = { version = "3.1.0", default-features = false, git = "https://github.com/okhsunrog/usbpd", rev = "6fcbf8c41cd207e01dd654113723a8bca87b8c2b", features = ["epr", "log"] }
+usbpd-traits = { git = "https://github.com/okhsunrog/usbpd", rev = "6fcbf8c41cd207e01dd654113723a8bca87b8c2b", optional = true }
 
 # Unify the driver's registry traits with the policy engine's workspace traits.
 [patch.crates-io]
-usbpd-traits = { git = "https://github.com/elagil/usbpd", rev = "b1f0bb9720e362039ac5e5a511199c828da26c04" }
+usbpd-traits = { git = "https://github.com/okhsunrog/usbpd", rev = "6fcbf8c41cd207e01dd654113723a8bca87b8c2b" }
 
 [profile.release]
 codegen-units = 1

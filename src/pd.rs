@@ -342,7 +342,11 @@ async fn run_inner(i2c: SharedI2c, mut irq: Input<16>) {
             active_spr: false,
             exit_requested: false,
         },
-    );
+    )
+    // After an MCU reset (flashing, watchdog) the source keeps its contract and
+    // does not resend Source_Capabilities. Ask for them with a Soft_Reset before
+    // the Hard Reset, which would remove VBUS and power-cycle the iron.
+    .with_soft_reset_on_wait_cap_timeout(true);
     let result = sink.run().await;
     match result {
         Ok(_) => log::error!("PD engine stopped"),
