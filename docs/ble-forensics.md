@@ -144,10 +144,13 @@ scratch; the older captures below used `0x22022000..0x22023e20`. The recorder
 uses target-side MMIO with no formatting or JTAG on its hot path.
 The linker checks its upper bound. These variants are investigation tools.
 
-`tools/ble_snapshot.py ELF OUTPUT.json` freezes the ring and reads RAM through
-an already-running OpenOCD TCL server. MMIO snapshots use a halted core with
-PROGBUF, then resume it. Never read GLB with JTAG system-bus access. Start
-OpenOCD only after the standalone radio test when investigating a stop.
+`uv run --no-project tools/probe.py ble-snapshot ELF OUTPUT.json` freezes the
+ring and reads RAM through system-bus access with the core running. MMIO
+snapshots use a halted core with program-buffer access, then resume it. Never
+read GLB with JTAG system-bus access (the probe-rs fork routes GLB through the
+program buffer). Attach only after the standalone radio test when investigating
+a stop. Earlier snapshots came from an OpenOCD helper that stored registers and
+byte reads as OpenOCD's text replies; the tool stores integers.
 
 To enable the optional timer-store hook, run:
 

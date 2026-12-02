@@ -162,13 +162,12 @@ Bench mode stays explicitly OFF after its deadline and does not fall back to
 an earlier UI heating request. Fault tests require a new OFF transition before
 the next run. GPIO21 remains off during timer self-tests and watchdog testing.
 
-With OpenOCD attached, the RTT capture tool checks the mailbox ABI and RTT
-signature before sending a command. Pass the exact ELF programmed into the
-device, rather than an unflashed rebuild:
+The monitor checks the mailbox ABI and RTT signature before sending a command.
+Pass the exact ELF programmed into the device, rather than an unflashed rebuild:
 
 ```sh
-uv run --no-project tools/pd_diagnostics.py --heater-command 1 --seconds 15 \
-  path/to/programmed.elf > heater-test.log
+uv run --no-project tools/probe.py attach path/to/programmed.elf \
+  --heater-command 1 --seconds 15 > heater-test.log
 ```
 
 ## Validation status

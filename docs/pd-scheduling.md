@@ -117,7 +117,7 @@ Build with `--features pd-diagnostics`. RTT channel 0 is text; channel 1 carries
 44-byte little-endian records: start/end timestamps, metadata, and 32 data bytes.
 Both channels are nonblocking. A full trace channel drops a complete record.
 The source is [pd_trace.rs](../src/pd_trace.rs); the host reader is
-[pd_diagnostics.py](../tools/pd_diagnostics.py).
+`pinecil-probe attach --stream-output` ([monitor.rs](../tools/probe/src/monitor.rs)).
 
 For I2C records, metadata contains address, register, direction, length, error
 and cancellation flags. Only successful FIFO operations and failed/cancelled

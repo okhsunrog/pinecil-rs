@@ -98,20 +98,14 @@ directly and fixed the transient BUS_BUSY handling in our HAL.
 ## Reproducing diagnostics
 
 `cargo run -r --features pd-manual-start` produces a diagnostic image that waits
-for the debugger before starting PD. After programming verification, stop that
-runner to release the probe, then run:
+for the debugger before starting PD. The monitor can start it right after
+programming, or later against the running image:
 
 ```sh
-openocd -f tools/pinecil-v2.cfg -c 'riscv set_mem_access sysbus progbuf; init'
-```
-
-In another terminal:
-
-```sh
-# Cancellation regression; then wait again for a start command.
-uv run --no-project tools/pd_diagnostics.py --start-pd --command 2 --seconds 5
+# Program, then run the cancellation regression and wait for a start command.
+cargo run -r --locked --features pd-manual-start -- --start-pd 2 --seconds 5
 # Start PD and save the bounded RAM I2C trace while draining RTT.
-uv run --no-project tools/pd_diagnostics.py --start-pd --seconds 10 --trace-output trace.json
+uv run --no-project tools/probe.py attach --start-pd 1 --seconds 10 --trace-output trace.json
 ```
 
 The trace uses fixed-size atomic records and no RTT formatting in I2C calls.
@@ -121,7 +115,8 @@ can erase RAM. Manual waiting can outlast a source's capabilities advertisements
 the PE may need a Hard Reset and a new attach window before negotiation.
 
 The default build includes neither the manual start gate nor RAM trace. The
-tool can also drain its RTT without `--start-pd`.
+tool can also drain its RTT without `--start-pd`. Records copied before a
+power reset are kept; after the reboot the restarted count stops the copy.
 
 ## Checks and remaining scope
 
@@ -130,6 +125,5 @@ boot-image tests pass. The HAL's full offline suite and the driver's log/defmt
 clippy checks pass. Artifacts include the flashed ELF, prepared boot image,
 raw PD/ADC captures, RTT logs, cancellation before/after logs and SHA-256 sums.
 
-The probe-rs runner can lose its RTT connection when a PD source power reset
-occurs after flashing. Reattaching to the running image works. This transport
-limitation is separate from automatic boot and PD negotiation.
+A PD source power reset after flashing drops the debug connection; the
+`pinecil-probe` monitor reattaches and continues with the new boot's logs.

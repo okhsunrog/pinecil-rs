@@ -1,14 +1,14 @@
-"""Cargo runner for bootable BL706 flash ELFs and probe-rs RTT."""
+"""Cargo runner: prepare a bootable BL706 flash ELF, program it and monitor RTT.
+
+Programming, reset and the RTT monitor use tools/probe (the probe-rs library),
+which reattaches when the iron loses power, e.g. on a PD source reset.
+Extra arguments go to `pinecil-probe run`, e.g. `cargo run -r -- --seconds 30`.
+"""
 from pathlib import Path
-import os
 import sys
 from flash_image import write_prepared
+from probe import exec_probe
 
-elf = write_prepared(Path(sys.argv[1]))
-# probe-rs defaults to block-if-full while attached. rtt-target writes inside a
-# critical section, so a full buffer would spin with interrupts disabled; keep
-# the firmware's NoBlockSkip.
-args = ["probe-rs", "run", "--chip", "BL706", "--protocol", "jtag",
-        "--speed", "1000", "--verify", "--rtt-channel-mode", "no-block-skip",
-        str(elf), *sys.argv[2:]]
-os.execvp(args[0], args)
+elf = Path(sys.argv[1])
+flash_elf = write_prepared(elf)
+exec_probe(["run", str(flash_elf), "--elf", str(elf), *sys.argv[2:]])

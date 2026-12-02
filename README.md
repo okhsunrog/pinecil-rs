@@ -123,7 +123,8 @@ cd pinecil-rs
 ### With Nix
 
 The [development shell](flake.nix) supplies the pinned Rust toolchain, Python,
-uv, Git, GNU binutils, LLVM and OpenOCD:
+uv, Git, GNU binutils, LLVM and OpenOCD (optional, for GDB with
+[tools/pinecil-v2.cfg](tools/pinecil-v2.cfg)):
 
 ```sh
 nix develop
@@ -147,25 +148,27 @@ separate `rustup target add` step for IMFC.
 
 Building and running the offline checks does not require a probe or Pinecil.
 
-## Install the host debug tool
+## Host debug tool
 
-Flashing requires the [patched probe-rs fork](https://github.com/okhsunrog/probe-rs/tree/fix/jtagprobe-bl706)
-with BL706 target detection and SPI flash programming support. The tested
-[revision](https://github.com/okhsunrog/probe-rs/commit/0133f9bbe84964e29f21e33a1864c2ff30cf4b15)
-can be installed with:
+[`tools/probe`](tools/probe) (`pinecil-probe`) flashes, restarts and monitors
+the iron through the probe-rs library, pinned to the
+[patched probe-rs fork](https://github.com/okhsunrog/probe-rs/tree/fix/jtagprobe-bl706)
+([revision](https://github.com/okhsunrog/probe-rs/commit/0133f9bbe84964e29f21e33a1864c2ff30cf4b15))
+with BL706 target detection, SPI flash programming and the BL706 reset
+sequence. This revision also restores the embedded-flash MISO input gate if
+firmware disabled it, allowing recovery through JTAG without manually entering
+ROM. [`tools/probe.py`](tools/probe.py) builds it with the project toolchain on
+first use; no separate install is needed. On Linux, set up USB permissions using
+the [probe-rs udev instructions](https://probe.rs/docs/getting-started/probe-setup/#linux-udev-rules).
+
+The probe-rs CLI from the same revision remains useful for `probe-rs list`,
+`info` or `gdb`, but the workflows below do not need it:
 
 ```sh
 cargo install --locked --force --bin probe-rs \
   --git https://github.com/okhsunrog/probe-rs \
   --rev 0133f9bbe84964e29f21e33a1864c2ff30cf4b15 probe-rs-tools
-probe-rs list
 ```
-
-This is a separate host tool; the Nix shell does not install it automatically.
-This revision also restores the embedded-flash MISO input gate if firmware
-disabled it, allowing recovery through JTAG without manually entering ROM.
-On Linux, set up USB permissions using the
-[probe-rs udev instructions](https://probe.rs/docs/getting-started/probe-setup/#linux-udev-rules).
 
 ## Flash and read RTT logs
 
@@ -176,8 +179,11 @@ Pinecil powered, run:
 cargo run --release --locked
 ```
 
-The [Cargo runner](tools/run.py) prepares a bootable `.flash.elf`, writes it
-through probe-rs, verifies the contents, resets the core and reads RTT logs.
+The [Cargo runner](tools/run.py) prepares a bootable `.flash.elf`, then
+`pinecil-probe run` writes and verifies it, restarts the core and monitors RTT.
+The monitor reattaches whenever the connection drops, e.g. when a PD source
+resets VBUS, and keeps printing the new boot's logs. Arguments after `--` go to
+the monitor, e.g. `cargo run --release --locked -- --seconds 30`.
 Code and constants execute directly from mapped flash. Only startup/trap code,
 the vector table and initialized data are copied into RAM. The image persists
 across power loss and boots without holding a button.
@@ -223,25 +229,22 @@ source and the iron. A queued fault fires at the policy engine's next receive
 and is dropped if heating has been switched on by then. A Hard Reset makes the
 source remove VBUS, which powers the iron down.
 
-In a terminal, `cargo run` and `probe-rs attach` show a prompt once they find
-the down-channel; each typed line is sent to it with a trailing newline. To
-attach to the running image without flashing or resetting it:
+The monitor forwards every stdin line to the down-channel with a trailing
+newline, from a terminal or a pipe; `--send LINE` sends one once attached.
+To monitor the running image without flashing, halting or resetting it, or to
+restart it first with `--reset`:
 
 ```sh
-probe-rs attach --chip BL706 --protocol jtag --speed 1000 \
-  --rtt-channel-mode no-block-skip \
-  target/riscv32imfc-unknown-none-elf/release/pinecil-rs
+uv run --no-project tools/probe.py attach --send "pd status" --seconds 3
+uv run --no-project tools/probe.py attach --reset
 ```
 
-For scripted use with OpenOCD already attached, the capture helper sends the
-same commands:
+`attach` defaults to `target/riscv32imfc-unknown-none-elf/release/pinecil-rs`;
+pass another ELF as its argument. Host notes such as `[probe] reattached ...`
+go to stdout with the logs, with CLOCK_MONOTONIC stamps (Python's
+`time.monotonic()`) for correlation with other recorders.
 
-```sh
-uv run --no-project tools/pd_diagnostics.py --pd-command spr --seconds 10 path/to/programmed.elf
-uv run --no-project tools/pd_diagnostics.py --pd-command status --seconds 3 path/to/programmed.elf
-```
-
-Use the exact flashed ELF. Older images have no RTT down-channel and the helper
+Use the exact flashed ELF. Older images have no RTT down-channel and the tool
 rejects them before writing a command. This command path has passed software
 checks and has completed a hardware 28 V EPR → 15 V SPR transition. See the
 [runtime PD hardware record](docs/pd-runtime-hardware.md). Installing it cannot
@@ -251,13 +254,13 @@ Pinecil ROM-loader entry command; the KM003C `loader` command targets the meter.
 For intermittent PD faults, build with `--features pd-diagnostics`. PD starts
 automatically, while RTT channel 1 carries fixed 44-byte binary records of FIFO
 transactions, I2C errors and cancelled operations. Channel 0 retains text logs.
-Both channels use `NoBlockSkip`; an absent reader cannot block the firmware.
-probe-rs switches attached channels to `block-if-full` unless told otherwise, so
-the runner passes `--rtt-channel-mode no-block-skip`; pass it to `probe-rs attach` too.
-With OpenOCD running, capture both channels without resetting the target:
+Both channels use `NoBlockSkip`; an absent reader cannot block the firmware,
+and `pinecil-probe` leaves the modes alone. (The probe-rs CLI switches attached
+channels to `block-if-full` unless given `--rtt-channel-mode no-block-skip`.)
+Capture both channels without resetting the target:
 
 ```sh
-uv run --no-project tools/pd_diagnostics.py --seconds 300 \
+uv run --no-project tools/probe.py attach --seconds 300 \
   --stream-output pd-i2c.jsonl > pd-rtt.log
 ```
 

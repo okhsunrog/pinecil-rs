@@ -20,6 +20,13 @@ host_target=$(rustc -vV | awk '/^host:/ {print $2}')
 (cd ..; RUSTC="$toolchain_root/bin/rustc" "$toolchain_root/bin/cargo" test --locked --manifest-path "$project_dir/Cargo.toml" --lib --target "$host_target")
 (cd ..; RUSTC="$toolchain_root/bin/rustc" "$toolchain_root/bin/cargo" test --locked --manifest-path "$project_dir/Cargo.toml" --lib --features epr --target "$host_target")
 (cd ..; PATH="$toolchain_root/bin:$PATH" RUSTC="$toolchain_root/bin/rustc" "$toolchain_root/bin/cargo" clippy --locked --manifest-path "$project_dir/Cargo.toml" --example ui-preview --target "$host_target" -- -D warnings)
+# pinecil-probe host tool, built from / like tools/probe.py so that no project
+# config applies; release, as tools/probe.py uses it.
+probe_cargo=(env PATH="$toolchain_root/bin:$PATH" RUSTC="$toolchain_root/bin/rustc" "$toolchain_root/bin/cargo")
+probe_args=(--locked --release --manifest-path "$project_dir/tools/probe/Cargo.toml" --target "$host_target" --target-dir "$project_dir/target/probe")
+(cd /; "${probe_cargo[@]}" fmt --manifest-path "$project_dir/tools/probe/Cargo.toml" --check)
+(cd /; "${probe_cargo[@]}" clippy "${probe_args[@]}" --all-targets -- -D warnings)
+(cd /; "${probe_cargo[@]}" test "${probe_args[@]}")
 cargo clippy --release --locked --features epr --bin pinecil-rs -- -D warnings
 cargo clippy --release --locked --features pd-fault-injection --bin pinecil-rs -- -D warnings
 cargo build --release --locked --features epr

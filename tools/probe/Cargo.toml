@@ -1,0 +1,21 @@
+[package]
+name = "pinecil-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Flash, RTT monitor and diagnostics for pinecil-rs through the probe-rs library"
+license = "MIT OR Apache-2.0"
+
+# A host tool, kept out of the firmware's riscv32 build.
+[workspace]
+
+[dependencies]
+anyhow = "1.0.104"
+clap = { version = "4.6.7", features = ["derive", "env"] }
+ctrlc = "3.4"
+libc = "0.2.191"
+object = { version = "0.40.0", default-features = false, features = ["read_core", "elf", "std"] }
+# The same fork and revision as the probe-rs CLI in README.md: BL706 flash
+# algorithm, reset sequence and GLB program-buffer access.
+probe-rs = { git = "https://github.com/okhsunrog/probe-rs", rev = "0133f9bbe84964e29f21e33a1864c2ff30cf4b15", default-features = false, features = ["builtin-targets", "builtin-formats"] }
+serde_json = "1.0.154"
