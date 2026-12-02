@@ -6,9 +6,11 @@ for another long hold. Ordinary setpoint, brightness and measurement-page
 buttons do not start heating. A fault latches until an explicit OFF request.
 The initial setpoint is 150 C, matching the first sustained hardware test.
 
-The initial qualification limits are **20 W average estimated electrical power**
-and a **350 C maximum setpoint**. These are firmware bring-up limits, not a
-statement of cartridge or board ratings. Tip temperature remains a nominal
+Average estimated electrical power is limited by the PD contract and the 75%
+heating window, under a 120 W board ceiling (IronOS's Pinecil V2 limit). The
+earlier 20 W bring-up limit has been removed; operation above it has not yet
+been qualified on hardware. The **350 C maximum setpoint** is a firmware
+bring-up limit, not a statement of cartridge or board ratings. Tip temperature remains a nominal
 estimate; it has not been checked against an independent hot-tip reference.
 
 ## Design and references
@@ -89,7 +91,7 @@ returns low on error or cancellation. It stays low during thermometry.
 
 Estimated on-window power is `VIN² / R`. The burst duration converts desired
 average power into energy per 100 ms frame, reserving the off/ADC window.
-The budget is the minimum of the requested limit, 20 W, `VIN²/R` times the
+The budget is the minimum of the requested limit, 120 W, `VIN²/R` times the
 maximum heating-window fraction, and measured VIN times the contract current
 less a 200 mA board margin. A valid 9..28 V contract is
 required; measured VIN must be 9..30 V and within 10% of it. There is no heating
@@ -110,7 +112,7 @@ Requests use the advertised current up to 5 A in SPR and EPR. The sink cannot
 discover the cable itself; a source offers more than 3 A only after finding a
 5 A cable, and successful EPR entry requires source qualification of a 5 A EPR
 cable (USB PD 3.2 section 6.4.10.1). The EPR operational PDP is 140 W, which
-describes the peak input capability; the initial heating limit remains 20 W.
+describes the peak input capability.
 Changing a contract publishes `Requesting` before the transition, so the heater
 cannot use a previous valid contract while voltage is being changed.
 
@@ -129,7 +131,11 @@ without a 3 C rise over 5 seconds latches a no-rise fault. This is a basic
 response check, not a complete model of all runaway or sensor faults.
 
 The PI uses 0.35 W/C proportional gain and 0.10 W/(C s) integral gain, with
-conditional integration at the output limits. It resets on OFF, target changes
+conditional integration at the output limits. The integral grows only within
+50 C below the target (it may always decrease): without the 20 W cap a long
+unsaturated approach would otherwise wind it far above the holding power and
+overshoot. The band must exceed the proportional-only error at the holding
+power (holding W / 0.35). It resets on OFF, target changes
 and faults. Gains, thermal limits and sampling parameters require cartridge
 testing; host thermal simulation does not establish physical stability.
 

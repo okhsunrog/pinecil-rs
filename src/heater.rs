@@ -13,8 +13,10 @@ pub const MIN_BURST_US: u32 = 500;
 pub const SETTLE_US: u64 = 10_000;
 pub const MAX_SAMPLE_AGE_MS: u64 = 150;
 pub const MAX_CONTROL_GAP_MS: u64 = 250;
-/// Initial hardware qualification limit, independent of the PD contract.
-pub const MAX_POWER_MW: u32 = 20_000;
+/// Board ceiling, as IronOS's Pinecil V2 MAX_POWER_LIMIT. The contract
+/// current and the 75% heating window bind first: about 48 W at 20 V and
+/// 95 W at 28 V with a 6.2 ohm cartridge.
+pub const MAX_POWER_MW: u32 = 120_000;
 pub const MAX_TARGET_C: u16 = 350;
 const MAX_HANDLE_CENTI_C: i32 = 6000;
 const MAX_TIP_CENTI_C: i32 = 42_000;
@@ -130,6 +132,13 @@ pub fn burst_for_power(power_mw: u32, vin_mv: u32, resistance_mohm: u32) -> u32 
     if burst < MIN_BURST_US { 0 } else { burst }
 }
 
+/// The integral only grows within this distance below the target; it may
+/// always decrease. During a long unsaturated approach it would otherwise
+/// collect far more than the holding power and overshoot. The band must exceed
+/// the proportional-only error at the holding power (holding W / 0.35), or the
+/// tip settles short of the target and trips NO RISE.
+const INTEGRAL_BAND_C: f32 = 50.0;
+
 /// PI with conditional integration at the power limits. Gains are conservative
 /// starting values in W/°C and W/(°C·s), not copied JBC or IronOS integer gains.
 struct Pi {
@@ -139,7 +148,11 @@ impl Pi {
     fn update(&mut self, error_c: f32, dt_s: f32, limit_w: f32) -> f32 {
         self.integral_w = self.integral_w.clamp(0.0, limit_w);
         let proportional = error_c * 0.35;
-        let increment = error_c * dt_s * 0.10;
+        let increment = if error_c <= INTEGRAL_BAND_C {
+            error_c * dt_s * 0.10
+        } else {
+            0.0
+        };
         let candidate = proportional + self.integral_w + increment;
         if (0.0..=limit_w).contains(&candidate)
             || candidate > limit_w && increment < 0.0
@@ -506,5 +519,43 @@ mod tests {
             "temperature={temperature}"
         );
         assert!(peak < 165.0, "peak={peak}");
+    }
+
+    #[test]
+    fn simulated_full_power_heat_up_settles_without_large_overshoot() {
+        // A 6.2 ohm cartridge at 20 V and 28 V is limited only by the 75%
+        // heating window (about 48 W and 95 W). Same simple plant, with a
+        // 2.5 J/K capacity closer to a cartridge than the 1 J/K above.
+        for vin in [20_000, 28_000] {
+            let mut c = Controller::default();
+            let request = Request {
+                target_c: 350,
+                limit_mw: MAX_POWER_MW,
+                ..REQUEST
+            };
+            let mut temperature = 25.0f32;
+            let mut peak = temperature;
+            let mut max_power = 0;
+            for tick in 1..=1200 {
+                let mut f = frame(tick * 100, (temperature * 100.0) as i32);
+                f.input_mv = Reading::Value(vin);
+                let power = PowerStatus::Contract { mv: vin, ma: 5000 };
+                let result = c.update(tick * 100, request, &f, power, Ok(6200));
+                assert!(
+                    !matches!(result.state, State::Fault(_)),
+                    "{vin}: {result:?}"
+                );
+                max_power = max_power.max(result.power_mw);
+                let loss = 0.05 * (temperature - 25.0);
+                temperature += (result.power_mw as f32 / 1000.0 - loss) * 0.1 / 2.5;
+                peak = peak.max(temperature);
+            }
+            assert!(max_power > 45_000, "{vin}: max_power={max_power}");
+            assert!(
+                (345.0..355.0).contains(&temperature),
+                "{vin}: {temperature}"
+            );
+            assert!(peak < 365.0, "{vin}: peak={peak}");
+        }
     }
 }

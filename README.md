@@ -22,8 +22,9 @@ The current application includes:
 - ADC estimates of input voltage, handle temperature and tip
   temperature, with raw counts and faults logged over RTT.
 - Tip-resistance probing and a separate temperature/power controller, with
-  timer-limited heater bursts, latched faults and a watchdog. Initial limits
-  are 20 W estimated average power and a 350 C maximum setpoint.
+  timer-limited heater bursts, latched faults and a watchdog. Power is limited
+  by the PD contract and the 75% heating window (about 48 W at 20 V and 95 W
+  at 28 V with a 6.2 Ω cartridge); the maximum setpoint is 350 C.
   The initial setpoint is 150 C; every boot starts with heating OFF.
 - USB-PD sink negotiation through [`fusb302b`](https://github.com/okhsunrog/fusb302b)
   and [`usbpd`](https://github.com/elagil/usbpd): fixed SPR up to 20 V, then, with
