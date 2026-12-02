@@ -13,8 +13,12 @@ ble = ["fpu", "dep:bl706-ble", "dep:bt-hci", "dep:trouble-host"]
 fpu = ["bl706-hal/fpu"]
 pd-diagnostics = []
 pd-manual-start = ["pd-diagnostics"]
-# Development on a fixed SPR contract avoids EPR KeepAlive during debugger halts.
-pd-spr-only = []
+# EPR (28 V) negotiation. The EPR code stays compiled; this only decides
+# whether the iron advertises and enters EPR.
+# Off by default while the iron is mostly used for development: on an EPR
+# contract, halting the CPU stops the KeepAlive task and the source removes
+# VBUS. Build with `--features epr`, or add "epr" to `default` to restore it.
+epr = []
 heater-diagnostics = []
 storage-diagnostics = []
 

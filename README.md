@@ -26,8 +26,8 @@ The current application includes:
   are 20 W estimated average power and a 350 C maximum setpoint.
   The initial setpoint is 150 C; every boot starts with heating OFF.
 - USB-PD sink negotiation through [`fusb302b`](https://github.com/okhsunrog/fusb302b)
-  and [`usbpd`](https://github.com/elagil/usbpd): fixed SPR up to 20 V, then EPR
-  up to 28 V when offered. SPR requests are capped at 3 A; after successful EPR
+  and [`usbpd`](https://github.com/elagil/usbpd): fixed SPR up to 20 V, then, with
+  the `epr` feature, EPR up to 28 V when offered. SPR requests are capped at 3 A; after successful EPR
   cable qualification, EPR requests may use up to the offered 5 A. Cartridge
   resistance determines the highest voltage whose on-window current fits the
   contract; insufficient offers fall back to a lower voltage or idle 5 V.
@@ -183,15 +183,19 @@ across power loss and boots without holding a button.
 Run the same command again to install the next build. The normal JTAG workflow
 does not require the ROM USB bootloader or a button press.
 
-When debugging an active **EPR** contract, halting the CPU also stops the PD
-KeepAlive task. The source can then reset VBUS and interrupt a debug or flash
-operation. Use a non-EPR 5 V USB source for the first installation. For repeated
-debugging on the same charger, build `cargo run --release --locked --features
-pd-spr-only`. This disables EPR entry and its advertised capability; fixed SPR
-contracts need no periodic KeepAlive. Cartridge-aware current limits still apply
-(for a 6.2 Ω cartridge the policy selects 15 V / 3 A). The default build retains EPR.
-Selecting this feature cannot alter the already-running image: leave EPR before
-the first flash, then subsequent SPR development avoids cable switching. The diagnostic
+EPR is off by default while the iron is mostly used for development. On an
+active **EPR** contract, halting the CPU also stops the PD KeepAlive task, and
+the source can then reset VBUS and interrupt a debug or flash operation. The
+default build neither advertises nor enters EPR; fixed SPR contracts need no
+periodic KeepAlive. Cartridge-aware current limits still apply (for a 6.2 Ω
+cartridge the policy selects 15 V / 3 A). Build with `cargo run --release
+--locked --features epr` to negotiate 28 V, or add `"epr"` to the `default`
+features in `Cargo.toml` to make it the default again; the EPR code is always
+compiled and tested.
+
+A build cannot change the image already running: an iron on an EPR contract
+with an EPR build installed should be flashed from a non-EPR 5 V USB source, or
+leave EPR first with `pd spr` (below). The diagnostic
 `pd-manual-start` feature leaves PD disabled after boot until explicitly started
 through the debugger; see [the EPR bring-up notes](docs/epr-bringup.md).
 
@@ -204,7 +208,8 @@ EPR_Mode(Exit). Only after normal SPR negotiation completes does it log
 `PD SPR ready: EPR inactive` and report `spr_ready=true`. Match that complete
 readiness message when automating a halt. A queued command or reduced VBUS
 alone does not confirm EPR exit. Rejected/pending power requests never authorize
-Exit. Default boots still prefer EPR; `pd-spr-only` fixes SPR preference at boot.
+Exit. Builds with `epr` prefer EPR at every boot; the default build fixes SPR
+preference at boot.
 
 With OpenOCD already attached, the existing capture helper can send either command:
 

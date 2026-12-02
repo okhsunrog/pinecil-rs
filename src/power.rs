@@ -6,7 +6,7 @@ use usbpd::protocol_layer::message::data::{
 
 pub const TARGET_MV: u32 = 20_000;
 pub const EPR_TARGET_MV: u32 = 28_000;
-pub const EPR_ENABLED: bool = !cfg!(feature = "pd-spr-only");
+pub const EPR_ENABLED: bool = cfg!(feature = "epr");
 // SPR does not perform cable-current discovery. Successful EPR entry includes
 // the source's EPR cable qualification; still never exceed the advertised PDO.
 pub const SPR_MAX_CURRENT_MA: u32 = 3_000;
