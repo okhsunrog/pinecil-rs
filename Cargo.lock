@@ -1250,6 +1250,7 @@ dependencies = [
  "trouble-host",
  "uom-ng",
  "usbpd",
+ "usbpd-traits",
 ]
 
 [[package]]

@@ -66,6 +66,28 @@ fn execute(line: &[u8]) {
         }
         return;
     }
+    #[cfg(feature = "pd-fault-injection")]
+    {
+        use crate::pd_fault::{FAULT, Fault};
+        let fault = match command {
+            "pd hardreset" => Some(Fault::HardReset),
+            "pd badcrc" => Some(Fault::BadCrc),
+            "pd cablereset" => Some(Fault::CableReset),
+            _ => None,
+        };
+        if let Some(fault) = fault {
+            let heating_off = crate::control::MEASUREMENTS
+                .try_get()
+                .is_some_and(|s| s.heater.state == pinecil_rs::heater::State::Off);
+            if heating_off {
+                FAULT.signal(fault);
+                log::info!("PD fault queued: {:?}", fault);
+            } else {
+                log::warn!("PD fault rejected: switch heating OFF first");
+            }
+            return;
+        }
+    }
     match command {
         "pd spr" => {
             let ui_off = crate::APP_STATE

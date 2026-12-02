@@ -9,8 +9,9 @@ import sys
 
 p = argparse.ArgumentParser()
 p.add_argument('--start-pd', action='store_true')
-p.add_argument('--pd-command', choices=('spr', 'status'),
-               help='send pd spr/status over RTT down-channel 0; requires updated firmware')
+p.add_argument('--pd-command', choices=('spr', 'status', 'hardreset', 'badcrc', 'cablereset'),
+               help='send a pd command over RTT down-channel 0; hardreset/badcrc/cablereset '
+                    'need a pd-fault-injection build')
 p.add_argument('--heater-command', type=int, choices=range(1, 7),
                help='bounded heater qualification command (heater-diagnostics build only)')
 p.add_argument('--seconds', type=float, default=15)

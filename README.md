@@ -211,7 +211,13 @@ alone does not confirm EPR exit. Rejected/pending power requests never authorize
 Exit. Builds with `epr` prefer EPR at every boot; the default build fixes SPR
 preference at boot.
 
-With OpenOCD already attached, the existing capture helper can send either command:
+A build with `--features pd-fault-injection` also accepts `pd hardreset`,
+`pd badcrc` and `pd cablereset`, with heating OFF. They put a Hard Reset, a
+Get_Source_Cap frame with a wrong CRC, or the Cable Reset ordered set on the
+bus, for testing PD analysers such as a KM003C between the source and the iron.
+A Hard Reset makes the source remove VBUS, which powers the iron down.
+
+With OpenOCD already attached, the existing capture helper can send these commands:
 
 ```sh
 uv run --no-project tools/pd_diagnostics.py --pd-command spr --seconds 10 path/to/programmed.elf

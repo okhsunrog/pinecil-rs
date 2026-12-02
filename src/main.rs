@@ -11,6 +11,8 @@ mod heater_io;
 #[cfg(feature = "heater-diagnostics")]
 mod heater_test;
 mod pd;
+#[cfg(feature = "pd-fault-injection")]
+mod pd_fault;
 #[cfg(feature = "pd-diagnostics")]
 mod pd_trace;
 mod rtt_commands;
