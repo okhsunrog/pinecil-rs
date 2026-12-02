@@ -852,9 +852,9 @@ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "fusb302b"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "420c5bf3067ac9ccc2805ee43368b4fea906b5e2d4c168d2752ad71cfe51fb37"
+checksum = "d51632ea9c79e70ede852b3fa403acde4f7ede7b629b44667ca0f703b9375218"
 dependencies = [
  "device-driver",
  "embassy-time",

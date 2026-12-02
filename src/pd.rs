@@ -293,8 +293,6 @@ async fn run_inner(i2c: SharedI2c, mut irq: Input<16>) {
         }
         i2c
     };
-    #[cfg(feature = "pd-fault-injection")]
-    let fault_bus = i2c.clone();
     #[cfg(feature = "pd-diagnostics")]
     let i2c = crate::pd_trace::TracedI2c(i2c);
     // Pinecil V2 leaves the FUSB302 VBUS sense pin disconnected (IronOS:
@@ -328,10 +326,7 @@ async fn run_inner(i2c: SharedI2c, mut irq: Input<16>) {
         }
     };
     #[cfg(feature = "pd-fault-injection")]
-    let driver = crate::pd_fault::FaultDriver {
-        inner: driver,
-        bus: fault_bus,
-    };
+    let driver = crate::pd_fault::FaultDriver(driver);
     if EPR_ENABLED {
         log::info!("PD controller ready; SPR 20 V then EPR 28 V preferred");
     } else {

@@ -213,8 +213,9 @@ preference at boot.
 
 A build with `--features pd-fault-injection` also accepts `pd hardreset`,
 `pd badcrc` and `pd cablereset`, with heating OFF. They put a Hard Reset, a
-Get_Source_Cap frame with a wrong CRC, or the Cable Reset ordered set on the
-bus, for testing PD analysers such as a KM003C between the source and the iron.
+Get_Source_Cap frame with an inverted CRC (three times, with the hardware
+retries), or the Cable Reset ordered set on the bus, through the `fusb302b`
+`fault-injection` methods, for testing PD analysers such as a KM003C between the source and the iron.
 A Hard Reset makes the source remove VBUS, which powers the iron down.
 
 With OpenOCD already attached, the existing capture helper can send these commands:
