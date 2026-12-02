@@ -21,6 +21,7 @@ host_target=$(rustc -vV | awk '/^host:/ {print $2}')
 (cd ..; RUSTC="$toolchain_root/bin/rustc" "$toolchain_root/bin/cargo" test --locked --manifest-path "$project_dir/Cargo.toml" --lib --features epr --target "$host_target")
 (cd ..; PATH="$toolchain_root/bin:$PATH" RUSTC="$toolchain_root/bin/rustc" "$toolchain_root/bin/cargo" clippy --locked --manifest-path "$project_dir/Cargo.toml" --example ui-preview --target "$host_target" -- -D warnings)
 cargo clippy --release --locked --features epr --bin pinecil-rs -- -D warnings
+cargo clippy --release --locked --features pd-fault-injection --bin pinecil-rs -- -D warnings
 cargo build --release --locked --features epr
 uv run --no-project tools/audit_elf.py
 cargo clippy --release --locked --no-default-features --features fpu --bin pinecil-rs -- -D warnings
