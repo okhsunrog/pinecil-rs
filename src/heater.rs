@@ -3,7 +3,7 @@
 //! The controller requests energy in bounded PWM-carrier bursts. A separate
 //! timer ISR must end each burst; a new ADC frame is required before rearming.
 use crate::{
-    power::{PowerStatus, SUPPLY_MARGIN_MA, heater_on_current_ma},
+    power::{PowerStatus, SUPPLY_MARGIN_MA, peak_current_fits},
     sensors::{Measurements, Reading},
 };
 
@@ -250,9 +250,7 @@ impl Controller {
         }
         // The board has no buck regulator. An 8 ms burst at 28 V / 6.2 ohm
         // still draws about 4.5 A even if its average power is only 10 W.
-        if heater_on_current_ma(vin, resistance)
-            .is_none_or(|current| current + SUPPLY_MARGIN_MA > ma)
-        {
+        if !peak_current_fits(mv, resistance, ma) {
             return self.trip(Fault::SupplyCurrent);
         }
         let target = request.target_c.clamp(50, MAX_TARGET_C);
@@ -421,7 +419,7 @@ mod tests {
     }
 
     #[test]
-    fn every_armed_burst_fits_the_measured_on_window_current_budget() {
+    fn every_armed_burst_fits_the_contract_on_window_current_budget() {
         for vin in [9000, 12000, 15000, 20000, 28000] {
             for r in [4000, 6200, 8000] {
                 for ma in [1500, 3000, 5000] {
@@ -430,7 +428,7 @@ mod tests {
                     f.input_mv = Reading::Value(vin);
                     let power = PowerStatus::Contract { mv: vin, ma };
                     let status = c.update(100, REQUEST, &f, power, Ok(r));
-                    let required = (u64::from(vin) * 1000).div_ceil(u64::from(r)) + 200;
+                    let required = (u64::from(vin) * 1000).div_ceil(u64::from(r));
                     if required > u64::from(ma) {
                         assert_eq!(status.state, State::Fault(Fault::SupplyCurrent));
                         assert_eq!(status.burst_us, 0);

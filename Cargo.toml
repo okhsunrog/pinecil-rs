@@ -14,7 +14,7 @@ fpu = ["bl706-hal/fpu"]
 pd-diagnostics = []
 pd-manual-start = ["pd-diagnostics"]
 # RTT commands that send a Hard Reset, a bad-CRC frame or a Cable Reset.
-pd-fault-injection = ["fusb302b/fault-injection"]
+pd-fault-injection = ["fusb302b/fault-injection", "dep:usbpd-traits"]
 # EPR (28 V) negotiation. The EPR code stays compiled; this only decides
 # whether the iron advertises and enters EPR.
 # Off by default while the iron is mostly used for development: on an EPR
@@ -37,7 +37,7 @@ serde = { version = "1.0.229", default-features = false, features = ["derive"] }
 trouble-host = { version = "0.8", default-features = false, features = ["peripheral", "gatt", "derive", "default-packet-pool", "default-packet-pool-size-4", "default-packet-pool-mtu-64", "log"], optional = true }
 uom = { version = "0.39.0", package = "uom-ng", default-features = false, features = ["si", "u32"] }
 usbpd = { version = "3.1.0", default-features = false, git = "https://github.com/elagil/usbpd", rev = "b1f0bb9720e362039ac5e5a511199c828da26c04", features = ["epr", "log"] }
-usbpd-traits = { git = "https://github.com/elagil/usbpd", rev = "b1f0bb9720e362039ac5e5a511199c828da26c04" }
+usbpd-traits = { git = "https://github.com/elagil/usbpd", rev = "b1f0bb9720e362039ac5e5a511199c828da26c04", optional = true }
 
 # Unify the driver's registry traits with the policy engine's workspace traits.
 [patch.crates-io]

@@ -17,6 +17,17 @@ use pinecil_rs::{
 pub static MEASUREMENTS: Watch<CriticalSectionRawMutex, Measurements, 3> =
     Watch::new_with(Measurements::WAITING);
 
+/// Neither requested by the UI nor driven by the controller. Commands that
+/// disturb power (SPR switch, PD faults, flash erase) require both.
+pub fn heating_off() -> bool {
+    crate::APP_STATE
+        .try_get()
+        .is_some_and(|s| !s.ui.heating_requested)
+        && MEASUREMENTS
+            .try_get()
+            .is_some_and(|s| s.heater.state == heater::State::Off)
+}
+
 /// Read repeated samples of one input, independently of other channels. A
 /// saturated tip must not discard the VIN/NTC readings from the same cycle.
 async fn sample(adc: &mut BoardAdc, channel: Channel) -> Result<(u16, u32), Error> {

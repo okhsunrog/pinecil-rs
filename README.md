@@ -27,10 +27,11 @@ The current application includes:
   The initial setpoint is 150 C; every boot starts with heating OFF.
 - USB-PD sink negotiation through [`fusb302b`](https://github.com/okhsunrog/fusb302b)
   and [`usbpd`](https://github.com/elagil/usbpd): fixed SPR up to 20 V, then, with
-  the `epr` feature, EPR up to 28 V when offered. SPR requests are capped at 3 A; after successful EPR
-  cable qualification, EPR requests may use up to the offered 5 A. Cartridge
-  resistance determines the highest voltage whose on-window current fits the
-  contract; insufficient offers fall back to a lower voltage or idle 5 V.
+  the `epr` feature, EPR up to 28 V when offered. Requests use the offered
+  current up to 5 A; a source offers more than 3 A only with a 5 A cable.
+  Cartridge resistance determines the highest voltage whose on-window current
+  (nominal voltage / R, without reserve) fits the contract; insufficient offers
+  fall back to a lower voltage or idle 5 V.
 - A Cargo runner that prepares the boot header, programs flash with readback
   verification, resets the core and attaches RTT.
 
@@ -187,8 +188,9 @@ EPR is off by default while the iron is mostly used for development. On an
 active **EPR** contract, halting the CPU also stops the PD KeepAlive task, and
 the source can then reset VBUS and interrupt a debug or flash operation. The
 default build neither advertises nor enters EPR; fixed SPR contracts need no
-periodic KeepAlive. Cartridge-aware current limits still apply (for a 6.2 Ω
-cartridge the policy selects 15 V / 3 A). Build with `cargo run --release
+periodic KeepAlive. Cartridge-aware current limits still apply: a 6.2 Ω
+cartridge needs about 3.23 A at 20 V, so it gets 20 V from 20 V / 3.25 A or
+5 A offers and 15 V from a 20 V / 3 A one. Build with `cargo run --release
 --locked --features epr` to negotiate 28 V, or add `"epr"` to the `default`
 features in `Cargo.toml` to make it the default again; the EPR code is always
 compiled and tested.
@@ -215,10 +217,23 @@ A build with `--features pd-fault-injection` also accepts `pd hardreset`,
 `pd badcrc` and `pd cablereset`, with heating OFF. They put a Hard Reset, a
 Get_Source_Cap frame with an inverted CRC (three times, with the hardware
 retries), or the Cable Reset ordered set on the bus, through the `fusb302b`
-`fault-injection` methods, for testing PD analysers such as a KM003C between the source and the iron.
-A Hard Reset makes the source remove VBUS, which powers the iron down.
+`fault-injection` methods, for testing PD analysers such as a KM003C between the
+source and the iron. A queued fault fires at the policy engine's next receive
+and is dropped if heating has been switched on by then. A Hard Reset makes the
+source remove VBUS, which powers the iron down.
 
-With OpenOCD already attached, the existing capture helper can send these commands:
+In a terminal, `cargo run` and `probe-rs attach` show a prompt once they find
+the down-channel; each typed line is sent to it with a trailing newline. To
+attach to the running image without flashing or resetting it:
+
+```sh
+probe-rs attach --chip BL706 --protocol jtag --speed 1000 \
+  --rtt-channel-mode no-block-skip \
+  target/riscv32imfc-unknown-none-elf/release/pinecil-rs
+```
+
+For scripted use with OpenOCD already attached, the capture helper sends the
+same commands:
 
 ```sh
 uv run --no-project tools/pd_diagnostics.py --pd-command spr --seconds 10 path/to/programmed.elf
@@ -236,6 +251,8 @@ For intermittent PD faults, build with `--features pd-diagnostics`. PD starts
 automatically, while RTT channel 1 carries fixed 44-byte binary records of FIFO
 transactions, I2C errors and cancelled operations. Channel 0 retains text logs.
 Both channels use `NoBlockSkip`; an absent reader cannot block the firmware.
+probe-rs switches attached channels to `block-if-full` unless told otherwise, so
+the runner passes `--rtt-channel-mode no-block-skip`; pass it to `probe-rs attach` too.
 With OpenOCD running, capture both channels without resetting the target:
 
 ```sh

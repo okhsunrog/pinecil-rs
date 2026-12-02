@@ -95,18 +95,21 @@ less a 200 mA board margin. A valid 9..28 V contract is
 required; measured VIN must be 9..30 V and within 10% of it. There is no heating
 from an unnegotiated 5 V USB port.
 
-The carrier's on-window current is separately checked as `VIN/R`, rounded up,
-plus the 200 mA board margin. A small average-power request does not reduce
+The carrier's on-window current is separately checked as contract voltage / R,
+rounded up; measured VIN must stay within 10% of the contract. A small average-power request does not reduce
 this current: 28 V across 6.2 ohms draws approximately 4.5 A during the burst.
 An insufficient contract latches `CURRENT` before arming the output.
 
-PD selection uses the same cartridge load, allowing 5% source-voltage tolerance
-when choosing the highest suitable fixed PDO. An initial idle contract may
-precede the resistance probe; the policy reevaluates it after the result arrives.
-SPR stays capped at 3 A because this firmware does not discover cable-current
-rating in SPR. Successful EPR entry requires source qualification of a 5 A EPR
-cable (USB PD 3.2 section 6.4.10.1); EPR requests may then use up to 5 A, always
-bounded by the actual advertised PDO. The EPR operational PDP is 140 W, which
+PD selection uses the same check when choosing the highest suitable fixed PDO.
+Neither the source's 5% voltage tolerance nor the board's own draw is reserved
+for the burst: with them, a 6.2 ohm cartridge needed 3.59 A at 20 V and fell
+back to 15 V on every 3 A or 3.25 A source. The 200 mA board margin still
+reduces the average power budget. An initial idle contract may precede the
+resistance probe; the policy reevaluates it after the result arrives.
+Requests use the advertised current up to 5 A in SPR and EPR. The sink cannot
+discover the cable itself; a source offers more than 3 A only after finding a
+5 A cable, and successful EPR entry requires source qualification of a 5 A EPR
+cable (USB PD 3.2 section 6.4.10.1). The EPR operational PDP is 140 W, which
 describes the peak input capability; the initial heating limit remains 20 W.
 Changing a contract publishes `Requesting` before the transition, so the heater
 cannot use a previous valid contract while voltage is being changed.

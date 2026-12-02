@@ -7,11 +7,12 @@ use usbpd::protocol_layer::message::data::{
 pub const TARGET_MV: u32 = 20_000;
 pub const EPR_TARGET_MV: u32 = 28_000;
 pub const EPR_ENABLED: bool = cfg!(feature = "epr");
-// SPR does not perform cable-current discovery. Successful EPR entry includes
-// the source's EPR cable qualification; still never exceed the advertised PDO.
-pub const SPR_MAX_CURRENT_MA: u32 = 3_000;
-pub const EPR_MAX_CURRENT_MA: u32 = 5_000;
-pub const EPR_OPERATIONAL_WATTS: u32 = EPR_TARGET_MV * EPR_MAX_CURRENT_MA / 1_000_000;
+// The sink cannot discover the cable itself (only the VCONN source can). A
+// source offers more than 3 A only after finding a 5 A cable, and EPR entry
+// qualifies one, so the advertised PDO bounds the request in SPR and EPR alike.
+pub const MAX_CURRENT_MA: u32 = 5_000;
+pub const EPR_OPERATIONAL_WATTS: u32 = EPR_TARGET_MV * MAX_CURRENT_MA / 1_000_000;
+/// The board's own draw, reserved from the heater's average power budget.
 pub const SUPPLY_MARGIN_MA: u32 = 200;
 
 /// Estimated current while the heater MOSFET is on, rounded upward. Reducing
@@ -21,6 +22,14 @@ pub fn heater_on_current_ma(vin_mv: u32, resistance_mohm: u32) -> Option<u32> {
         return None;
     }
     Some((u64::from(vin_mv) * 1000).div_ceil(u64::from(resistance_mohm)) as u32)
+}
+
+/// Whether a heater burst at the contract's nominal voltage fits its current.
+/// The heater separately requires VIN within 10% of the contract. Neither the
+/// source's 5% voltage tolerance nor the board's own draw is reserved here, so
+/// a 20 V / 3.25 A offer still drives a 6.2 ohm cartridge at 20 V.
+pub fn peak_current_fits(mv: u32, resistance_mohm: u32, ma: u32) -> bool {
+    heater_on_current_ma(mv, resistance_mohm).is_some_and(|current| current <= ma)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,8 +48,8 @@ pub struct Choice {
 
 /// Prefer the highest fixed voltage up to 20 V in SPR or 28 V in EPR. Once a
 /// cartridge is identified, require enough current for its full on-window load
-/// plus the board margin, allowing 5% source-voltage tolerance. Before probing,
-/// an idle contract is allowed; the independent heater interlock requires R.
+/// ([`peak_current_fits`]). Before probing, an idle contract is allowed; the
+/// independent heater interlock requires R.
 /// Never select PPS/AVS, an SPR >20 V PDO, or any voltage above 28 V.
 pub fn choose(caps: &SourceCapabilities, resistance_mohm: Option<u32>) -> Option<Choice> {
     choose_inner(caps, resistance_mohm, false)
@@ -73,11 +82,6 @@ fn choose_inner(
         return None;
     }
     let epr = caps.is_epr_capabilities();
-    let current_limit = if epr && !spr_only {
-        EPR_MAX_CURRENT_MA
-    } else {
-        SPR_MAX_CURRENT_MA
-    };
     let candidates = caps
         .spr_pdos()
         .chain(caps.epr_pdos().filter(|_| epr && !spr_only));
@@ -87,22 +91,15 @@ fn choose_inner(
                 return None;
             };
             let mv = f.voltage().get::<millivolt>();
-            let ma = f.max_current().get::<milliampere>().min(current_limit);
+            let ma = f.max_current().get::<milliampere>().min(MAX_CURRENT_MA);
             let max_mv = if epr && !spr_only {
                 EPR_TARGET_MV
             } else {
                 TARGET_MV
             };
-            if !(9000..=max_mv).contains(&mv) || ma <= SUPPLY_MARGIN_MA {
-                return None;
-            }
-            if let Some(r) = resistance_mohm {
-                let current = heater_on_current_ma(mv * 105 / 100, r)?;
-                if current + SUPPLY_MARGIN_MA > ma {
-                    return None;
-                }
-            }
-            Some((position, *pdo))
+            let fits = resistance_mohm.is_none_or(|r| peak_current_fits(mv, r, ma));
+            ((9000..=max_mv).contains(&mv) && ma > SUPPLY_MARGIN_MA && fits)
+                .then_some((position, *pdo))
         })
         .max_by_key(|(_, pdo)| match pdo {
             PowerDataObject::FixedSupply(f) => f.voltage().get::<millivolt>(),
@@ -116,7 +113,7 @@ fn choose_inner(
     let ma = selected
         .max_current()
         .get::<milliampere>()
-        .min(current_limit);
+        .min(MAX_CURRENT_MA);
     let request = FixedVariableSupply(0)
         .with_object_position(position)
         .with_raw_operating_current((ma / 10) as u16)
@@ -163,12 +160,12 @@ mod tests {
     #[test]
     fn selects_twenty_volts_with_correct_pdo_position() {
         let c = choose(&caps(&[(5000, 3000), (9000, 3000), (20000, 5000)]), None).unwrap();
-        assert_eq!((c.mv, c.ma), (20000, 3000));
+        assert_eq!((c.mv, c.ma), (20000, 5000));
         let PowerSource::FixedVariableSupply(r) = c.request else {
             panic!()
         };
         assert_eq!(r.object_position(), 3);
-        assert_eq!(r.operating_current().get::<milliampere>(), 3000);
+        assert_eq!(r.operating_current().get::<milliampere>(), 5000);
         assert!(!r.usb_communications_capable());
     }
 
@@ -203,7 +200,7 @@ mod tests {
 
     #[test]
     fn cartridge_load_selects_a_lower_spr_voltage_before_heating() {
-        let c = caps(&[(5000, 3000), (9000, 3000), (15000, 3000), (20000, 5000)]);
+        let c = caps(&[(5000, 3000), (9000, 3000), (15000, 3000), (20000, 3000)]);
         let idle = choose(&c, None).unwrap();
         assert_eq!((idle.mv, idle.ma), (20000, 3000));
         let short_tip = choose(&c, Some(6200)).unwrap();
@@ -214,6 +211,21 @@ mod tests {
         assert_eq!((low_resistance.mv, low_resistance.ma), (9000, 3000));
         let invalid = choose(&c, Some(0)).unwrap();
         assert_eq!(invalid.mv, 5000);
+    }
+
+    #[test]
+    fn short_cartridge_gets_twenty_volts_from_a_source_offering_enough_current() {
+        let laptop = caps(&[(5000, 3000), (15000, 3000), (20000, 3250)]);
+        let c = choose(&laptop, Some(6200)).unwrap();
+        assert_eq!((c.mv, c.ma), (20000, 3250));
+        let five_amp = caps(&[(5000, 3000), (15000, 3000), (20000, 5000)]);
+        let c = choose(&five_amp, Some(6200)).unwrap();
+        assert_eq!((c.mv, c.ma), (20000, 5000));
+        let short = caps(&[(5000, 3000), (15000, 3000), (20000, 3200)]);
+        assert_eq!(choose(&short, Some(6200)).unwrap().mv, 15000);
+        assert!(peak_current_fits(20000, 6200, 3226));
+        assert!(!peak_current_fits(20000, 6200, 3225));
+        assert!(!peak_current_fits(20000, 0, 5000));
     }
 
     #[test]
@@ -309,14 +321,14 @@ mod tests {
         let limited = choose(&epr_caps(28000, 4500), Some(6200)).unwrap();
         assert_eq!((limited.mv, limited.ma), (20000, 5000));
         let low = choose(&epr_caps(28000, 3000), Some(4000)).unwrap();
-        assert_eq!((low.mv, low.ma), (9000, 3000));
+        assert_eq!((low.mv, low.ma), (20000, 5000));
     }
 
     #[test]
-    fn exiting_epr_requests_an_spr_pdo_with_epr_framing_and_three_amp_limit() {
+    fn exiting_epr_requests_an_spr_pdo_with_epr_framing() {
         let caps = epr_caps(28000, 5000);
         let idle = choose_spr(&caps, None).unwrap();
-        assert_eq!((idle.mv, idle.ma), (20000, 3000));
+        assert_eq!((idle.mv, idle.ma), (20000, 5000));
         assert!(is_spr_request(&idle.request));
         let PowerSource::EprRequest(r) = idle.request else {
             panic!()
@@ -324,7 +336,21 @@ mod tests {
         assert_eq!(r.object_position(), 3);
         assert_eq!(r.pdo, caps.pdos()[2]);
         // The full heater pulse, rather than average power, limits the choice.
-        let loaded = choose_spr(&caps, Some(6200)).unwrap();
+        let loaded = choose_spr(&caps, Some(4000)).unwrap();
+        assert_eq!((loaded.mv, loaded.ma), (20000, 5000));
+        let three_amp = SourceCapabilities::new_with_pdos(
+            caps.pdos()
+                .iter()
+                .enumerate()
+                .map(|(i, &pdo)| match pdo {
+                    PowerDataObject::FixedSupply(f) if i == 2 => {
+                        PowerDataObject::FixedSupply(f.with_raw_max_current(300))
+                    }
+                    _ => pdo,
+                })
+                .collect(),
+        );
+        let loaded = choose_spr(&three_amp, Some(6200)).unwrap();
         assert_eq!((loaded.mv, loaded.ma), (9000, 3000));
         assert!(is_spr_request(&loaded.request));
         assert!(!is_spr_request(&choose(&caps, None).unwrap().request));

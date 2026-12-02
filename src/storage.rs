@@ -134,12 +134,10 @@ pub async fn run(
             let radio_ready = BLE_GATE.pause().await;
             #[cfg(not(feature = "ble"))]
             let radio_ready = true;
-            let still_off = crate::APP_STATE
-                .try_get()
-                .is_some_and(|s| !s.ui.heating_requested && !s.ui.settings_open())
-                && crate::control::MEASUREMENTS
+            let still_off = crate::control::heating_off()
+                && crate::APP_STATE
                     .try_get()
-                    .is_some_and(|s| s.heater.state == heater::State::Off);
+                    .is_some_and(|s| !s.ui.settings_open());
             let still_spr = crate::pd::spr_ready()
                 && matches!(
                     crate::pd::STATUS.try_get(),

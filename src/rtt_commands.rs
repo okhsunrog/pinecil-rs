@@ -1,5 +1,11 @@
 //! Operator commands over RTT; no UART or extra GPIO wiring is required.
 use embassy_time::Timer;
+use pinecil_rs::settings::{Command, RotationMode};
+
+#[cfg(feature = "pd-fault-injection")]
+const PD_FAULT_HELP: &str = crate::pd_fault::Fault::HELP;
+#[cfg(not(feature = "pd-fault-injection"))]
+const PD_FAULT_HELP: &str = "";
 
 fn execute(line: &[u8]) {
     let Ok(command) = core::str::from_utf8(line) else {
@@ -7,119 +13,121 @@ fn execute(line: &[u8]) {
         return;
     };
     let command = command.trim();
-    if command == "settings status" {
-        if let Some(status) = crate::storage::STATUS.try_get() {
-            log::info!("Settings {:?}; saved={:?}", status.phase, status.saved);
-            log::info!("Flash {:?}", status.metrics);
+    if command.is_empty() {
+        return;
+    }
+    let handled = match command.split_once(' ') {
+        Some(("settings", argument)) => {
+            settings(argument);
+            true
         }
-        log::info!(
-            "Settings active={:?}",
-            crate::APP_STATE.try_get().map(|s| s.ui.settings)
+        Some(("pd", argument)) => pd(argument),
+        Some(("motion", "status")) => {
+            motion_status();
+            true
+        }
+        _ => false,
+    };
+    if !handled {
+        log::warn!(
+            "RTT commands: pd spr | pd status{} | motion status | settings status",
+            PD_FAULT_HELP
         );
-        return;
     }
-    #[cfg(feature = "storage-diagnostics")]
-    if command == "settings stress" {
-        crate::storage::STRESS.store(true, bl706_hal::portable_atomic::Ordering::Release);
-        log::info!("Settings GC stress queued; requires heater OFF and SPR");
-        return;
-    }
-    if let Some(argument) = command.strip_prefix("settings ") {
-        use pinecil_rs::settings::{Command, RotationMode};
-        let update = match argument {
-            "defaults" => Some(Command::Defaults),
-            "rotate auto" => Some(Command::Rotation(RotationMode::Auto)),
-            "rotate left" => Some(Command::Rotation(RotationMode::Left)),
-            "rotate right" => Some(Command::Rotation(RotationMode::Right)),
-            _ => argument
-                .strip_prefix("temp ")
-                .and_then(|s| s.parse().ok())
-                .map(Command::Temperature)
-                .or_else(|| {
-                    argument
-                        .strip_prefix("bright ")
-                        .and_then(|s| s.parse().ok())
-                        .map(Command::Brightness)
-                }),
-        };
-        if let Some(update) = update {
-            let valid = match update {
-                Command::Temperature(t) => (pinecil_rs::settings::MIN_SETPOINT_C
-                    ..=pinecil_rs::heater::MAX_TARGET_C)
-                    .contains(&t),
-                Command::Brightness(b) => (1..=4).contains(&b),
-                _ => true,
-            };
-            if valid {
-                log::info!(
-                    "Settings command {:?}: {:?}",
-                    update,
-                    crate::storage::COMMANDS.try_send(update)
-                );
-            } else {
-                log::warn!("Invalid settings value");
-            }
-        } else {
-            log::warn!(
-                "Settings: status | temp 150..350 | bright 1..4 | rotate auto/right/left | defaults"
-            );
-        }
-        return;
-    }
-    #[cfg(feature = "pd-fault-injection")]
-    {
-        use crate::pd_fault::{FAULT, Fault};
-        let fault = match command {
-            "pd hardreset" => Some(Fault::HardReset),
-            "pd badcrc" => Some(Fault::BadCrc),
-            "pd cablereset" => Some(Fault::CableReset),
-            _ => None,
-        };
-        if let Some(fault) = fault {
-            let heating_off = crate::control::MEASUREMENTS
-                .try_get()
-                .is_some_and(|s| s.heater.state == pinecil_rs::heater::State::Off);
-            if heating_off {
-                FAULT.signal(fault);
-                log::info!("PD fault queued: {:?}", fault);
-            } else {
-                log::warn!("PD fault rejected: switch heating OFF first");
-            }
+}
+
+fn settings(argument: &str) {
+    let update = match argument {
+        "status" => return settings_status(),
+        #[cfg(feature = "storage-diagnostics")]
+        "stress" => {
+            crate::storage::STRESS.store(true, bl706_hal::portable_atomic::Ordering::Release);
+            log::info!("Settings GC stress queued; requires heater OFF and SPR");
             return;
         }
+        "defaults" => Some(Command::Defaults),
+        "rotate auto" => Some(Command::Rotation(RotationMode::Auto)),
+        "rotate left" => Some(Command::Rotation(RotationMode::Left)),
+        "rotate right" => Some(Command::Rotation(RotationMode::Right)),
+        _ => parse_value(argument, "temp ")
+            .map(Command::Temperature)
+            .or_else(|| parse_value(argument, "bright ").map(Command::Brightness)),
+    };
+    let Some(update) = update else {
+        log::warn!(
+            "Settings: status | temp 150..350 | bright 1..4 | rotate auto/right/left | defaults"
+        );
+        return;
+    };
+    if valid(update) {
+        log::info!(
+            "Settings command {:?}: {:?}",
+            update,
+            crate::storage::COMMANDS.try_send(update)
+        );
+    } else {
+        log::warn!("Invalid settings value");
     }
-    match command {
-        "pd spr" => {
-            let ui_off = crate::APP_STATE
-                .try_get()
-                .is_some_and(|s| !s.ui.heating_requested);
-            let output_off = crate::control::MEASUREMENTS
-                .try_get()
-                .is_some_and(|s| s.heater.state == pinecil_rs::heater::State::Off);
-            if !ui_off || !output_off {
+}
+
+fn parse_value<T: core::str::FromStr>(argument: &str, prefix: &str) -> Option<T> {
+    argument.strip_prefix(prefix)?.parse().ok()
+}
+
+fn valid(update: Command) -> bool {
+    match update {
+        Command::Temperature(t) => {
+            (pinecil_rs::settings::MIN_SETPOINT_C..=pinecil_rs::heater::MAX_TARGET_C).contains(&t)
+        }
+        Command::Brightness(b) => (1..=4).contains(&b),
+        _ => true,
+    }
+}
+
+fn settings_status() {
+    if let Some(status) = crate::storage::STATUS.try_get() {
+        log::info!("Settings {:?}; saved={:?}", status.phase, status.saved);
+        log::info!("Flash {:?}", status.metrics);
+    }
+    log::info!(
+        "Settings active={:?}",
+        crate::APP_STATE.try_get().map(|s| s.ui.settings)
+    );
+}
+
+/// Returns whether the argument was a `pd` command.
+fn pd(argument: &str) -> bool {
+    match argument {
+        "spr" => {
+            if !crate::control::heating_off() {
                 log::warn!("PD SPR command rejected: switch heating OFF first");
-                return;
+                return true;
             }
             crate::pd::request_spr();
             log::info!("PD SPR requested; negotiation pending");
         }
-        "pd status" => log::info!(
+        "status" => log::info!(
             "PD status: spr_requested={} spr_ready={} power={:?}",
             crate::pd::spr_requested(),
             crate::pd::spr_ready(),
             crate::pd::STATUS.try_get()
         ),
-        "motion status" => {
-            if let Some(state) = crate::accelerometer::MOTION.try_get() {
-                log::info!(
-                    "Motion {:?}, idle_ms={:?}",
-                    state,
-                    state.idle_ms(embassy_time::Instant::now().as_millis())
-                );
-            }
+        #[cfg(feature = "pd-fault-injection")]
+        _ if let Some(fault) = crate::pd_fault::Fault::parse(argument) => {
+            crate::pd_fault::queue(fault)
         }
-        "" => {}
-        _ => log::warn!("RTT commands: pd spr | pd status | motion status | settings status"),
+        _ => return false,
+    }
+    true
+}
+
+fn motion_status() {
+    if let Some(state) = crate::accelerometer::MOTION.try_get() {
+        log::info!(
+            "Motion {:?}, idle_ms={:?}",
+            state,
+            state.idle_ms(embassy_time::Instant::now().as_millis())
+        );
     }
 }
 
