@@ -158,10 +158,8 @@ fn flash(session: &mut Session, image: &Path) -> Result<()> {
 /// the image sets up its own.
 fn restart(session: &mut Session, rtt_control: u64) -> Result<()> {
     eprintln!("[probe] restarting from flash");
-    // On BL706 this parks the core and arms a RAM stub that performs the real
-    // system reset into flash boot when the core resumes.
-    session.prepare_running_on_flash(0)?;
     let mut core = session.core(0)?;
+    core.reset_and_halt(std::time::Duration::from_millis(500))?;
     core.write_8(rtt_control, &[0; 16])?;
     core.run()?;
     Ok(())
