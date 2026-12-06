@@ -153,7 +153,7 @@ Building and running the offline checks does not require a probe or Pinecil.
 [`tools/probe`](tools/probe) (`pinecil-probe`) flashes, restarts and monitors
 the iron through the probe-rs library, pinned to the
 [probe-rs fork branch](https://github.com/okhsunrog/probe-rs/tree/bl70x-flash)
-([revision](https://github.com/okhsunrog/probe-rs/commit/67f04d3d7afa65a016ef5a5bd1c064f8138200ad)):
+([revision](https://github.com/okhsunrog/probe-rs/commit/1188cc3b4a33aa7f79a1572c789add9460c5cc31)):
 upstream master plus BL706 target detection, SPI flash programming, the BL706
 reset sequence and flash boot. This revision also restores the embedded-flash MISO input gate if
 firmware disabled it, allowing recovery through JTAG without manually entering
@@ -167,7 +167,7 @@ The probe-rs CLI from the same revision remains useful for `probe-rs list`,
 ```sh
 cargo install --locked --force --bin probe-rs \
   --git https://github.com/okhsunrog/probe-rs \
-  --rev 67f04d3d7afa65a016ef5a5bd1c064f8138200ad probe-rs-tools
+  --rev 1188cc3b4a33aa7f79a1572c789add9460c5cc31 probe-rs-tools
 ```
 
 ## Flash and read RTT logs
