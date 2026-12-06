@@ -851,7 +851,7 @@ checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
 [[package]]
 name = "probe-rs"
 version = "0.32.0"
-source = "git+https://github.com/okhsunrog/probe-rs?rev=1188cc3b4a33aa7f79a1572c789add9460c5cc31#1188cc3b4a33aa7f79a1572c789add9460c5cc31"
+source = "git+https://github.com/probe-rs/probe-rs#484d0888921bbc2337bd04eab0c5fb5f813edb5a"
 dependencies = [
  "anyhow",
  "bincode",
@@ -883,7 +883,7 @@ dependencies = [
 [[package]]
 name = "probe-rs-target"
 version = "0.32.0"
-source = "git+https://github.com/okhsunrog/probe-rs?rev=1188cc3b4a33aa7f79a1572c789add9460c5cc31#1188cc3b4a33aa7f79a1572c789add9460c5cc31"
+source = "git+https://github.com/probe-rs/probe-rs#484d0888921bbc2337bd04eab0c5fb5f813edb5a"
 dependencies = [
  "base64",
  "bincode",

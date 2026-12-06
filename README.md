@@ -151,23 +151,24 @@ Building and running the offline checks does not require a probe or Pinecil.
 ## Host debug tool
 
 [`tools/probe`](tools/probe) (`pinecil-probe`) flashes, restarts and monitors
-the iron through the probe-rs library, pinned to the
-[probe-rs fork branch](https://github.com/okhsunrog/probe-rs/tree/bl70x-flash)
-([revision](https://github.com/okhsunrog/probe-rs/commit/1188cc3b4a33aa7f79a1572c789add9460c5cc31)):
-upstream master plus BL706 target detection, SPI flash programming, the BL706
-reset sequence and flash boot. This revision also restores the embedded-flash MISO input gate if
-firmware disabled it, allowing recovery through JTAG without manually entering
-ROM. [`tools/probe.py`](tools/probe.py) builds it with the project toolchain on
+the iron through the probe-rs library. BL702/BL704/BL706 support, including
+BL706 flash programming and reset, is upstream since
+[probe-rs#4828](https://github.com/probe-rs/probe-rs/pull/4828). Until a release
+contains it, the tool builds against upstream master, with the tested commit
+pinned in [Cargo.lock](tools/probe/Cargo.lock).
+The flash algorithm restores the embedded-flash MISO input gate if firmware
+disabled it, allowing recovery through JTAG without manually entering ROM; its
+source is [bl706-flash-algorithm](https://github.com/okhsunrog/bl706-flash-algorithm).
+[`tools/probe.py`](tools/probe.py) builds the tool with the project toolchain on
 first use; no separate install is needed. On Linux, set up USB permissions using
 the [probe-rs udev instructions](https://probe.rs/docs/getting-started/probe-setup/#linux-udev-rules).
 
-The probe-rs CLI from the same revision remains useful for `probe-rs list`,
-`info` or `gdb`, but the workflows below do not need it:
+The probe-rs CLI remains useful for `probe-rs list`, `info` or `gdb`, but the
+workflows below do not need it. Until a release includes BL70x support, install
+it from upstream master; afterwards a plain `cargo install probe-rs-tools` does:
 
 ```sh
-cargo install --locked --force --bin probe-rs \
-  --git https://github.com/okhsunrog/probe-rs \
-  --rev 1188cc3b4a33aa7f79a1572c789add9460c5cc31 probe-rs-tools
+cargo install --locked --git https://github.com/probe-rs/probe-rs probe-rs-tools
 ```
 
 ## Flash and read RTT logs
