@@ -106,10 +106,11 @@ impl Tracker {
             && sample[1].abs() > sample[0].abs()
             && sample[1].signum() == y.signum();
         let wanted = if current_supports && y.abs() >= ROTATION_THRESHOLD && y.abs() > x.abs() {
+            // On the Pinecil V2 board, positive Y needs the unrotated display.
             Some(if y > 0 {
-                Orientation::Left
-            } else {
                 Orientation::Right
+            } else {
+                Orientation::Left
             })
         } else {
             None
@@ -155,12 +156,12 @@ mod tests {
         let mut tracker = Tracker::default();
         for time in (0..400).step_by(40) {
             assert_eq!(
-                tracker.observe([0, 16_000, 0], time).orientation,
+                tracker.observe([0, -16_000, 0], time).orientation,
                 Orientation::Right
             );
         }
         assert_eq!(
-            tracker.observe([0, 16_000, 0], 400).orientation,
+            tracker.observe([0, -16_000, 0], 400).orientation,
             Orientation::Left
         );
         for time in (440..4000).step_by(40) {
@@ -170,7 +171,7 @@ mod tests {
             );
         }
         for time in (4000..6000).step_by(40) {
-            tracker.observe([0, -16_000, 0], time);
+            tracker.observe([0, 16_000, 0], time);
         }
         assert_eq!(tracker.state.orientation, Orientation::Right);
     }
@@ -179,10 +180,10 @@ mod tests {
     fn short_roll_and_vertical_pose_do_not_flip_the_screen() {
         let mut tracker = Tracker::default();
         for time in (0..320).step_by(40) {
-            tracker.observe([0, 16_000, 0], time);
+            tracker.observe([0, -16_000, 0], time);
         }
         for time in (320..2000).step_by(40) {
-            tracker.observe([16_000, 9_000, 0], time);
+            tracker.observe([16_000, -9_000, 0], time);
         }
         assert_eq!(tracker.state.orientation, Orientation::Right);
     }
@@ -207,14 +208,14 @@ mod tests {
     #[test]
     fn sensor_gap_cannot_complete_a_pending_rotation() {
         let mut tracker = Tracker::default();
-        tracker.observe([0, 16_000, 0], 0);
+        tracker.observe([0, -16_000, 0], 0);
         assert_eq!(
-            tracker.observe([0, 16_000, 0], 1000).orientation,
+            tracker.observe([0, -16_000, 0], 1000).orientation,
             Orientation::Right
         );
         tracker.unavailable();
         assert_eq!(
-            tracker.observe([0, 16_000, 0], 2000).orientation,
+            tracker.observe([0, -16_000, 0], 2000).orientation,
             Orientation::Right
         );
     }
@@ -223,7 +224,7 @@ mod tests {
     fn full_scale_extremes_do_not_overflow_and_fault_retains_orientation() {
         let mut tracker = Tracker::default();
         for time in (0..=400).step_by(40) {
-            tracker.observe([0, i16::MAX, 0], time);
+            tracker.observe([0, i16::MIN, 0], time);
         }
         assert_eq!(tracker.unavailable().orientation, Orientation::Left);
         tracker.observe([i16::MIN; 3], 1000);
